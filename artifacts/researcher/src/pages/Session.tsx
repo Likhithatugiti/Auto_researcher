@@ -2,14 +2,13 @@ import { useRoute, Link } from "wouter";
 import { 
   useGetResearchSession, 
   useListResearchSteps,
-  getGetResearchSessionQueryKey,
-  getListResearchStepsQueryKey
 } from "@workspace/api-client-react";
-import { ChevronLeft, Terminal, AlertCircle } from "lucide-react";
+import { ChevronLeft, Terminal, AlertCircle, Download, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TraceViewer } from "@/components/TraceViewer";
 import { ReportViewer } from "@/components/ReportViewer";
 import { Skeleton } from "@/components/ui/skeleton";
+import { downloadMarkdown, printReportAsPdf } from "@/lib/exportReport";
 
 export default function Session() {
   const [, params] = useRoute("/session/:id");
@@ -32,6 +31,18 @@ export default function Session() {
     }
   });
 
+  const canExport = session?.status === "completed" && !!session?.report;
+
+  function handleMarkdownExport() {
+    if (!session?.report || !session?.question) return;
+    downloadMarkdown(session.question, session.report);
+  }
+
+  function handlePdfExport() {
+    if (!session?.report || !session?.question) return;
+    printReportAsPdf(session.question, session.report);
+  }
+
   if (isSessionError) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-4">
@@ -52,10 +63,11 @@ export default function Session() {
       <header className="sticky top-0 z-50 bg-background/80 backdrop-blur-md border-b border-border px-4 py-3">
         <div className="max-w-7xl mx-auto flex items-center gap-4">
           <Link href="/">
-            <Button variant="ghost" size="icon" className="shrink-0">
+            <Button variant="ghost" size="icon" className="shrink-0" data-testid="button-back">
               <ChevronLeft className="w-5 h-5" />
             </Button>
           </Link>
+
           <div className="flex-1 min-w-0">
             {isLoadingSession ? (
               <Skeleton className="h-6 w-2/3" />
@@ -66,20 +78,50 @@ export default function Session() {
               </h1>
             )}
           </div>
-          <div className="shrink-0 flex items-center gap-2 text-xs font-mono">
-            {session?.status === "running" || session?.status === "pending" ? (
-              <span className="flex items-center gap-2 text-primary">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
-                </span>
-                AGENT ACTIVE
-              </span>
-            ) : session?.status === "failed" ? (
-              <span className="text-destructive">FAILED</span>
-            ) : (
-              <span className="text-green-500">COMPLETED</span>
+
+          <div className="shrink-0 flex items-center gap-3">
+            {/* Export buttons — only visible when report is ready */}
+            {canExport && (
+              <div className="flex items-center gap-2" data-testid="export-actions">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleMarkdownExport}
+                  className="h-8 gap-1.5 text-xs font-mono"
+                  data-testid="button-export-markdown"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  .md
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handlePdfExport}
+                  className="h-8 gap-1.5 text-xs font-mono"
+                  data-testid="button-export-pdf"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  PDF
+                </Button>
+              </div>
             )}
+
+            {/* Status badge */}
+            <div className="text-xs font-mono">
+              {session?.status === "running" || session?.status === "pending" ? (
+                <span className="flex items-center gap-2 text-primary" data-testid="status-active">
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
+                  </span>
+                  AGENT ACTIVE
+                </span>
+              ) : session?.status === "failed" ? (
+                <span className="text-destructive" data-testid="status-failed">FAILED</span>
+              ) : (
+                <span className="text-green-500" data-testid="status-completed">COMPLETED</span>
+              )}
+            </div>
           </div>
         </div>
       </header>

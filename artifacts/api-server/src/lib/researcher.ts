@@ -1,13 +1,12 @@
-import OpenAI from "openai";
+import { GoogleGenerativeAI } from "@google/generative-ai";
 import { tavily } from "@tavily/core";
 import { db } from "@workspace/db";
 import { researchSessionsTable, researchStepsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { logger } from "./logger";
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-});
+const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY ?? "");
+const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
 
 const tavilyClient = tavily({ apiKey: process.env.TAVILY_API_KEY ?? "" });
 
@@ -36,31 +35,24 @@ interface SubQuestion {
 }
 
 async function planResearch(question: string): Promise<SubQuestion[]> {
-  const response = await openai.chat.completions.create({
-    model: "gpt-4o-mini",
-    max_completion_tokens: 1024,
-    messages: [
-      {
-        role: "system",
-        content: `You are a senior research analyst. Given a research question, decompose it into 3-5 specific sub-questions that together will produce a comprehensive answer. Each sub-question should target a different angle.
+  const prompt = `You are a senior research analyst. Given a research question, decompose it into 3-5 specific sub-questions that together will produce a comprehensive answer. Each sub-question should target a different angle.
 
-Respond in JSON format:
+Respond ONLY with valid JSON in this exact format:
 {
   "subQuestions": [
     { "question": "...", "angle": "..." }
   ]
-}`,
-      },
-      {
-        role: "user",
-        content: `Research question: ${question}`,
-      },
-    ],
-    response_format: { type: "json_object" },
-  });
+}
 
-  const content = response.choices[0]?.message?.content ?? "{}";
-  const parsed = JSON.parse(content) as { subQuestions?: SubQuestion[] };
+Research question: ${question}`;
+
+  const result = await model.generateContent(prompt);
+  const text = result.response.text().trim();
+
+  // Extract JSON from response (handles markdown code blocks)
+  const jsonMatch = text.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) throw new Error("Gemini returned no JSON");
+  const parsed = JSON.parse(jsonMatch[0]) as { subQuestions?: SubQuestion[] };
   return parsed.subQuestions ?? [];
 }
 
@@ -97,13 +89,7 @@ async function synthesizeReport(
     })
     .join("\n\n---\n\n");
 
-  const response = await openai.chat.completions.create({
-    model: "gpt-4o-mini",
-    max_completion_tokens: 4096,
-    messages: [
-      {
-        role: "system",
-        content: `You are a senior research analyst. Write a comprehensive, structured research report based on the provided sources.
+  const prompt = `You are a senior research analyst. Write a comprehensive, structured research report based on the provided sources.
 
 Format the report in Markdown with:
 - An executive summary at the top
@@ -112,16 +98,16 @@ Format the report in Markdown with:
 - A ## Sources section at the end listing all referenced URLs
 - A ## Key Takeaways section with 3-5 bullet points
 
-Write in a professional, analytical tone. Be specific and cite evidence. Avoid vague statements.`,
-      },
-      {
-        role: "user",
-        content: `Research question: ${question}\n\n# Research Findings\n\n${context}`,
-      },
-    ],
-  });
+Write in a professional, analytical tone. Be specific and cite evidence. Avoid vague statements.
 
-  return response.choices[0]?.message?.content ?? "Unable to synthesize report.";
+Research question: ${question}
+
+# Research Findings
+
+${context}`;
+
+  const result = await model.generateContent(prompt);
+  return result.response.text() || "Unable to synthesize report.";
 }
 
 export async function runResearchAgent(sessionId: number, question: string): Promise<void> {

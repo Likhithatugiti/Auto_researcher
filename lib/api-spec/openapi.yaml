@@ -3,13 +3,15 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Auto-Researcher Agent API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: research
+    description: Research session operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,94 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /research/sessions:
+    get:
+      operationId: listResearchSessions
+      tags: [research]
+      summary: List all research sessions
+      responses:
+        "200":
+          description: List of sessions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ResearchSession"
+    post:
+      operationId: createResearchSession
+      tags: [research]
+      summary: Create a new research session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResearchSessionInput"
+      responses:
+        "201":
+          description: Created session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResearchSession"
+
+  /research/sessions/{id}:
+    get:
+      operationId: getResearchSession
+      tags: [research]
+      summary: Get a research session by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResearchSession"
+        "404":
+          description: Not found
+    delete:
+      operationId: deleteResearchSession
+      tags: [research]
+      summary: Delete a research session
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /research/sessions/{id}/steps:
+    get:
+      operationId: listResearchSteps
+      tags: [research]
+      summary: Get all steps for a session
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Steps
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ResearchStep"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +124,46 @@ components:
       required:
         - status
 
+    ResearchSession:
+      type: object
+      required: [id, question, status, createdAt]
+      properties:
+        id:
+          type: integer
+        question:
+          type: string
+        status:
+          type: string
+          enum: [pending, running, completed, failed]
+        report:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    ResearchSessionInput:
+      type: object
+      required: [question]
+      properties:
+        question:
+          type: string
+          minLength: 5
+
+    ResearchStep:
+      type: object
+      required: [id, sessionId, type, content, createdAt]
+      properties:
+        id:
+          type: integer
+        sessionId:
+          type: integer
+        type:
+          type: string
+          enum: [thinking, searching, reading, synthesizing, done, error]
+        content:
+          type: string
+        metadata:
+          type: ["string", "null"]
+        createdAt:
+          type: string
